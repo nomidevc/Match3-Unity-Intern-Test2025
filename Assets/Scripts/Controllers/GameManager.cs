@@ -11,7 +11,9 @@ public class GameManager : MonoBehaviour
     public enum eLevelMode
     {
         TIMER,
-        MOVES
+        MOVES,
+        AUTOPLAY,
+        AUTOLOSE,
     }
 
     public enum eStateGame
@@ -21,6 +23,7 @@ public class GameManager : MonoBehaviour
         GAME_STARTED,
         PAUSE,
         GAME_OVER,
+        GAME_WIN,
     }
 
     private eStateGame m_state;
@@ -96,15 +99,33 @@ public class GameManager : MonoBehaviour
             m_levelCondition = this.gameObject.AddComponent<LevelTime>();
             m_levelCondition.Setup(m_gameSettings.LevelMoves, m_uiMenu.GetLevelConditionView(), this);
         }
+        else if (mode == eLevelMode.AUTOPLAY)
+        {
+            m_levelCondition = this.gameObject.AddComponent<LevelAutoPlay>();
+            m_levelCondition.Setup(m_gameSettings.LevelMoves, m_uiMenu.GetLevelConditionView(), m_boardController, true);
+            m_boardController.PerformAutoPlay();
+        }
+        else if (mode == eLevelMode.AUTOLOSE)
+        {
+            m_levelCondition = this.gameObject.AddComponent<LevelAutoLose>();
+            m_levelCondition.Setup(m_gameSettings.LevelMoves, m_uiMenu.GetLevelConditionView(), m_boardController, true);
+            m_boardController.PerformAutoPlay();
+        }
 
         m_levelCondition.ConditionCompleteEvent += GameOver;
-
+        m_levelCondition.ConditionCompleteEvent += GameWin;
+        
         State = eStateGame.GAME_STARTED;
     }
 
     public void GameOver()
     {
-        StartCoroutine(WaitBoardController());
+        StartCoroutine(WaitBoardController(false));
+    }
+    
+    public void GameWin()
+    {
+        StartCoroutine(WaitBoardController(true));
     }
 
     internal void ClearLevel()
@@ -117,7 +138,7 @@ public class GameManager : MonoBehaviour
         }
     }
 
-    private IEnumerator WaitBoardController()
+    private IEnumerator WaitBoardController(bool stateWin)
     {
         while (m_boardController.IsBusy)
         {
@@ -126,14 +147,29 @@ public class GameManager : MonoBehaviour
 
         yield return new WaitForSeconds(1f);
 
-        State = eStateGame.GAME_OVER;
-
-        if (m_levelCondition != null)
+        if (!stateWin)
         {
-            m_levelCondition.ConditionCompleteEvent -= GameOver;
+            State = eStateGame.GAME_OVER;
 
-            Destroy(m_levelCondition);
-            m_levelCondition = null;
+            if (m_levelCondition != null)
+            {
+                m_levelCondition.ConditionCompleteEvent -= GameOver;
+
+                Destroy(m_levelCondition);
+                m_levelCondition = null;
+            }
+        }
+        else
+        {
+            State = eStateGame.GAME_WIN;
+
+            if (m_levelCondition != null)
+            {
+                m_levelCondition.ConditionCompleteEvent -= GameWin;
+
+                Destroy(m_levelCondition);
+                m_levelCondition = null;
+            }
         }
     }
 }

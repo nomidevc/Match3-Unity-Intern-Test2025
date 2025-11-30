@@ -10,12 +10,13 @@ public class BoardController : MonoBehaviour
     public event Action OnMoveEvent = delegate { };
 
     public bool IsBusy { get; private set; }
+    public bool IsAutoPlayToWin { get; set; }
+    
+    public bool IsAutoPlayToLose { get; set; }
 
     private Board m_board;
 
     private GameManager m_gameManager;
-
-    private bool m_isDragging;
 
     private Camera m_cam;
 
@@ -30,6 +31,9 @@ public class BoardController : MonoBehaviour
     private bool m_hintIsShown;
 
     private bool m_gameOver;
+    
+    private bool m_gameWin;
+    
 
     public void StartGame(GameManager gameManager, GameSettings gameSettings)
     {
@@ -49,7 +53,7 @@ public class BoardController : MonoBehaviour
     private void Fill()
     {
         m_board.Fill();
-        FindMatchesAndCollapse();
+        //FindMatchesAndCollapse();
     }
 
     private void OnGameStateChange(GameManager.eStateGame state)
@@ -64,7 +68,7 @@ public class BoardController : MonoBehaviour
                 break;
             case GameManager.eStateGame.GAME_OVER:
                 m_gameOver = true;
-                StopHints();
+                //StopHints();
                 break;
         }
     }
@@ -74,44 +78,19 @@ public class BoardController : MonoBehaviour
     {
         if (m_gameOver) return;
         if (IsBusy) return;
-
-        if (!m_hintIsShown)
+        
+        if (Input.GetMouseButtonDown(0) && !IsAutoPlayToWin && !IsAutoPlayToLose)
         {
-            m_timeAfterFill += Time.deltaTime;
-            if (m_timeAfterFill > m_gameSettings.TimeForHint)
+            Vector2 worldPoint = m_cam.ScreenToWorldPoint(Input.mousePosition);
+            Collider2D hitCol = Physics2D.OverlapPoint(worldPoint);
+            if (hitCol != null)
             {
-                m_timeAfterFill = 0f;
-                ShowHint();
-            }
-        }
-
-        if (Input.GetMouseButtonDown(0))
-        {
-            var hit = Physics2D.Raycast(m_cam.ScreenToWorldPoint(Input.mousePosition), Vector2.zero);
-            if (hit.collider != null)
-            {
-                m_isDragging = true;
-                m_hitCollider = hit.collider;
-            }
-        }
-
-        if (Input.GetMouseButtonUp(0))
-        {
-            ResetRayCast();
-        }
-
-        if (Input.GetMouseButton(0) && m_isDragging)
-        {
-            var hit = Physics2D.Raycast(m_cam.ScreenToWorldPoint(Input.mousePosition), Vector2.zero);
-            if (hit.collider != null)
-            {
-                if (m_hitCollider != null && m_hitCollider != hit.collider)
-                {
-                    StopHints();
-
+                Debug.Log("Hit " + hitCol.name);
+                m_hitCollider = hitCol;
+                
                     Cell c1 = m_hitCollider.GetComponent<Cell>();
-                    Cell c2 = hit.collider.GetComponent<Cell>();
-                    if (AreItemsNeighbor(c1, c2))
+                    Cell c2 = m_board.LookBottomsBoardCells(c1);
+                    if (c1 != null && c2 != null)
                     {
                         IsBusy = true;
                         SetSortingLayer(c1, c2);
@@ -119,38 +98,32 @@ public class BoardController : MonoBehaviour
                         {
                             FindMatchesAndCollapse(c1, c2);
                         });
-
+                        m_board.SortBottomBoard();
+                        IsBusy = false;
                         ResetRayCast();
                     }
-                }
             }
             else
-            {
+            { 
                 ResetRayCast();
             }
+            
+        }
+
+        if (Input.GetMouseButtonUp(0))
+        {
+            IsBusy = false;
+            ResetRayCast();
         }
     }
 
     private void ResetRayCast()
     {
-        m_isDragging = false;
         m_hitCollider = null;
     }
 
     private void FindMatchesAndCollapse(Cell cell1, Cell cell2)
     {
-        if (cell1.Item is BonusItem)
-        {
-            cell1.ExplodeItem();
-            StartCoroutine(ShiftDownItemsCoroutine());
-        }
-        else if (cell2.Item is BonusItem)
-        {
-            cell2.ExplodeItem();
-            StartCoroutine(ShiftDownItemsCoroutine());
-        }
-        else
-        {
             List<Cell> cells1 = GetMatches(cell1);
             List<Cell> cells2 = GetMatches(cell2);
 
@@ -171,8 +144,11 @@ public class BoardController : MonoBehaviour
                 OnMoveEvent();
 
                 CollapseMatches(matches, cell2);
+                
             }
-        }
+            CheckIfGameOver();
+            CheckIfGameWin();
+        
     }
 
     private void FindMatchesAndCollapse()
@@ -195,7 +171,7 @@ public class BoardController : MonoBehaviour
             else
             {
                 //StartCoroutine(RefillBoardCoroutine());
-                StartCoroutine(ShuffleBoardCoroutine());
+                //StartCoroutine(ShuffleBoardCoroutine());
             }
         }
     }
@@ -226,15 +202,65 @@ public class BoardController : MonoBehaviour
 
         if(matches.Count > m_gameSettings.MatchesMin)
         {
-            m_board.ConvertNormalToBonus(matches, cellEnd);
+            //m_board.ConvertNormalToBonus(matches, cellEnd);
         }
 
-        StartCoroutine(ShiftDownItemsCoroutine());
+        //StartCoroutine(ShiftDownItemsCoroutine());
+    }
+
+    public void PerformAutoPlay()
+    {
+        if (IsAutoPlayToWin)
+        {
+            StartCoroutine(PerformAutoPlayToWin());
+        }
+        if (IsAutoPlayToLose)
+        {
+            StartCoroutine(PerformAutoPlayToLose());
+        }
+    }
+    
+    public IEnumerator PerformAutoPlayToWin()
+    {
+        while (!m_gameWin)
+        {
+            if (IsBusy)
+            {
+                yield return null; 
+                continue;
+            }
+
+            IsBusy = true; 
+            m_board.AutoMoveToWin();
+            CheckIfGameWin();
+            IsBusy = false; // 
+
+            yield return new WaitForSeconds(0.5f);
+        }
+    }
+    
+    public IEnumerator PerformAutoPlayToLose()
+    {
+        while (!m_gameOver)
+        {
+            if (IsBusy)
+            {
+                yield return null;
+                continue;
+            }
+
+            IsBusy = true; 
+            m_board.AutoMoveToLose();
+            CheckIfGameOver();
+            IsBusy = false; 
+
+            yield return new WaitForSeconds(0.5f);
+        }
     }
 
     private IEnumerator ShiftDownItemsCoroutine()
     {
-        m_board.ShiftDownItems();
+        m_board.ShiftDownItems();   
 
         yield return new WaitForSeconds(0.2f);
 
@@ -303,4 +329,25 @@ public class BoardController : MonoBehaviour
 
         m_potentialMatch.Clear();
     }
+    
+    
+    private void CheckIfGameOver()
+    {
+        if (m_board.BottomBoardIsFull())
+        {
+            m_gameOver = true;
+            m_gameManager.GameOver();
+        }
+    }
+    
+    private void CheckIfGameWin()
+    {
+        if (m_board.BoardIsClear())
+        {
+            m_gameWin = true;
+            m_gameManager.GameWin();
+        }
+    }
+    
+    
 }

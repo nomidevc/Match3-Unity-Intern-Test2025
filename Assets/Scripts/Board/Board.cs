@@ -19,7 +19,13 @@ public class Board
 
     private int boardSizeY;
 
+    private int bottomBoardSizeX;
+
+    private int bottomBoardSizeY;
+
     private Cell[,] m_cells;
+
+    private Cell[,] m_bottomCells;
 
     private Transform m_root;
 
@@ -34,9 +40,14 @@ public class Board
         this.boardSizeX = gameSettings.BoardSizeX;
         this.boardSizeY = gameSettings.BoardSizeY;
 
+        this.bottomBoardSizeX = gameSettings.BottomBoardSizeX;
+        this.bottomBoardSizeY = gameSettings.BottomBoardSizeY;
+
         m_cells = new Cell[boardSizeX, boardSizeY];
+        m_bottomCells = new Cell[bottomBoardSizeX, bottomBoardSizeY];
 
         CreateBoard();
+        CreateBottomBoard();
     }
 
     private void CreateBoard()
@@ -72,38 +83,78 @@ public class Board
 
     }
 
+    private void CreateBottomBoard()
+    {
+        Vector3 origin = new Vector3(-2.15f, -4.5f, 0);
+        GameObject prefabBG = Resources.Load<GameObject>(Constants.PREFAB_CELL_BACKGROUND);
+        for (int x = 0; x < bottomBoardSizeX; x++)
+        {
+            for (int y = 0; y < bottomBoardSizeY; y++)
+            {
+                GameObject go = GameObject.Instantiate(prefabBG);
+                go.transform.position = origin + new Vector3(y, x, 0f);
+                go.transform.SetParent(m_root);
+                Cell cell = go.GetComponent<Cell>();
+                cell.Setup(x, y);
+
+                m_bottomCells[x, y] = cell;
+            }
+        }
+        //set neighbours
+        for (int x = 0; x < bottomBoardSizeX; x++)
+        {
+            for (int y = 0; y < bottomBoardSizeY; y++)
+            {
+                if (y + 1 < bottomBoardSizeY) m_bottomCells[x, y].NeighbourUp = m_bottomCells[x, y + 1];
+                if (x + 1 < bottomBoardSizeX) m_bottomCells[x, y].NeighbourRight = m_bottomCells[x + 1, y];
+                if (y > 0) m_bottomCells[x, y].NeighbourBottom = m_bottomCells[x, y - 1];
+                if (x > 0) m_bottomCells[x, y].NeighbourLeft = m_bottomCells[x - 1, y];
+            }
+        }
+    }
+    
+    
     internal void Fill()
     {
+        int totalCells = boardSizeX * boardSizeY;
+        int numTypes = Enum.GetValues(typeof(NormalItem.eNormalType)).Length; // 7 - Types of Fish
+    
+        int units = totalCells / 3;
+    
+        int baseUnits = units / numTypes;
+        int remainder = units % numTypes;
+    
+        int[] unitsPerType = new int[numTypes];
+        for (int t = 0; t < numTypes; t++)
+        {
+            unitsPerType[t] = baseUnits + (t < remainder ? 1 : 0);
+        }
+    
+        List<NormalItem.eNormalType> pool = new List<NormalItem.eNormalType>(totalCells);
+        for (int t = 0; t < numTypes; t++)
+        {
+            int count = unitsPerType[t] * 3;
+            for (int k = 0; k < count; k++) pool.Add((NormalItem.eNormalType)t);
+        }
+    
+        // Shuffle pool (Fisher-Yates)
+        for (int i = pool.Count - 1; i > 0; i--)
+        {
+            int j = UnityEngine.Random.Range(0, i + 1);
+            (pool[i], pool[j]) = (pool[j], pool[i]);
+        }
+    
+        int idx = 0;
         for (int x = 0; x < boardSizeX; x++)
         {
             for (int y = 0; y < boardSizeY; y++)
             {
                 Cell cell = m_cells[x, y];
                 NormalItem item = new NormalItem();
-
-                List<NormalItem.eNormalType> types = new List<NormalItem.eNormalType>();
-                if (cell.NeighbourBottom != null)
-                {
-                    NormalItem nitem = cell.NeighbourBottom.Item as NormalItem;
-                    if (nitem != null)
-                    {
-                        types.Add(nitem.ItemType);
-                    }
-                }
-
-                if (cell.NeighbourLeft != null)
-                {
-                    NormalItem nitem = cell.NeighbourLeft.Item as NormalItem;
-                    if (nitem != null)
-                    {
-                        types.Add(nitem.ItemType);
-                    }
-                }
-
-                item.SetType(Utils.GetRandomNormalTypeExcept(types.ToArray()));
+                item.SetType(pool[idx++]);
                 item.SetView();
                 item.SetViewRoot(m_root);
-
+    
                 cell.Assign(item);
                 cell.ApplyItemPosition(false);
             }
@@ -133,6 +184,22 @@ public class Board
                 list.RemoveAt(rnd);
             }
         }
+    }
+    
+    public bool BoardIsClear()
+    {
+        for (int x = 0; x < boardSizeX; x++)
+        {
+            for (int y = 0; y < boardSizeY; y++)
+            {
+                Cell cell = m_cells[x, y];
+                if (!cell.IsEmpty)
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
 
@@ -168,18 +235,161 @@ public class Board
             }
         }
     }
-
-    public void Swap(Cell cell1, Cell cell2, Action callback)
+    
+    public void SortBottomBoard()
     {
-        Item item = cell1.Item;
-        cell1.Free();
-        Item item2 = cell2.Item;
-        cell1.Assign(item2);
-        cell2.Free();
-        cell2.Assign(item);
+        for (int x = 0; x < bottomBoardSizeX; x++)
+        {
+            for (int y = 0; y < bottomBoardSizeY; y++)
+            {
+                Cell cell = m_bottomCells[x, y];
+                if (cell.IsEmpty) continue;
+                
+                int targetY = y;
+                for (int j = y - 1; j >= 0; j--)
+                {
+                    if (m_bottomCells[x, j].IsEmpty)
+                    {
+                        targetY = j;
+                    }
+                    else
+                    {
+                        break;
+                    }
+                }
 
-        item.View.DOMove(cell2.transform.position, 0.3f);
-        item2.View.DOMove(cell1.transform.position, 0.3f).OnComplete(() => { if (callback != null) callback(); });
+                Cell targetCell = m_bottomCells[x, targetY];
+                Swap(cell, targetCell);
+            }
+        }
+    }
+
+    public void Swap(Cell cell1, Cell cell2, Action callback = null)
+    {
+        if (cell1.Item == null)
+        {
+            callback?.Invoke();
+            return;
+        }
+
+        if (cell2 == null || cell2.Item == null) // If Cell 2 is empty
+        {
+            Item item = cell1.Item;
+            cell1.Free(); // Clear Cell 1
+            cell2.Assign(item); // Assign the item to Cell 2
+            item.View.DOMove(cell2.transform.position, 0.3f).OnComplete(() => callback?.Invoke());
+        }
+        else
+        {
+            return;
+        }
+    }
+
+    public void AutoMoveToWin()
+    {
+        Cell cell = null;
+        if (BottomBoardIsClear())
+        {
+            MoveRandomCellToBottomBoard();
+            cell = m_bottomCells[0, 0];
+        }
+        else
+        {
+            cell = m_bottomCells[0, 0];
+            Cell targetCell = LookMatchesBoardCells(cell);
+            
+            if (targetCell != null)
+            {
+                Swap(targetCell, FirstEmptyBottomCell());
+            }
+        }
+        CheckMatchesBottomBoard();
+    }
+    
+    public void AutoMoveToLose()
+    {
+        Cell cell = null;
+        if (!BottomBoardIsFull())
+        {
+            MoveRandomCellToBottomBoard();
+            CheckMatchesBottomBoard();
+        }
+    }
+    
+    private void CheckMatchesBottomBoard()
+    {
+        for(int x = 0; x < bottomBoardSizeX; x++)
+        {
+            for(int y = 0; y < bottomBoardSizeY; y++)
+            {
+                Cell cell = m_bottomCells[x, y];
+                if (cell.IsEmpty) continue;
+
+                var horizontalMatches = GetHorizontalMatches(cell);
+                if (horizontalMatches.Count >= m_matchMin)
+                {
+                    foreach (var matchCell in horizontalMatches)
+                    {
+                        matchCell.ExplodeItem();
+                    }
+                }
+
+                var verticalMatches = GetVerticalMatches(cell);
+                if (verticalMatches.Count >= m_matchMin)
+                {
+                    foreach (var matchCell in verticalMatches)
+                    {
+                        matchCell.ExplodeItem();
+                    }
+                }
+            }
+        }
+        SortBottomBoard();
+    }
+    
+    private Cell LookMatchesBoardCells(Cell cell)
+    {
+        for(int x = 0; x < boardSizeX; x++)
+        {
+            for(int y = 0; y < boardSizeY; y++)
+            {
+                Cell boardCell = m_cells[x, y];
+                if (cell.IsSameType(boardCell))
+                {
+                    Debug.Log("Found matching cell on the main board for the bottom cell.");
+                    return boardCell;
+                }
+            }
+        }
+        Debug.Log("No matching cells found on the main board for the bottom cell.");
+        return null;
+    }
+
+    private void MoveRandomCellToBottomBoard()
+    {
+        List<Cell> filledCells = new List<Cell>();
+        for (int x = 0; x < boardSizeX; x++)
+        {
+            for (int y = 0; y < boardSizeY; y++)
+            {
+                Cell cell = m_cells[x, y];
+                if (!cell.IsEmpty)
+                {
+                    filledCells.Add(cell);
+                }
+            }
+        }
+
+        if (filledCells.Count == 0) return;
+
+        int rndIndex = UnityEngine.Random.Range(0, filledCells.Count);
+        Cell selectedCell = filledCells[rndIndex];
+
+        Cell targetBottomCell = FirstEmptyBottomCell();
+        if (targetBottomCell != null)
+        {
+            Swap(selectedCell, targetBottomCell);
+        }
     }
 
     public List<Cell> GetHorizontalMatches(Cell cell)
@@ -219,6 +429,82 @@ public class Board
         return list;
     }
 
+    public Cell LookBottomsBoardCells(Cell cell)
+    {
+        if (BottomBoardIsFull()) return null;
+        for(int i = 0; i < bottomBoardSizeX; i++)
+        {
+            for(int j = 0; j < bottomBoardSizeY; j++)
+            {
+                Cell bottomCell = m_bottomCells[i, j];
+                if (cell.IsSameType(bottomCell))
+                {
+                    MoveAllCellsLeft(i, j + 1);
+                    return m_bottomCells[i, j + 1];
+                }
+            }
+        }
+        return FirstEmptyBottomCell();
+    }
+    
+    private Cell FirstEmptyBottomCell()
+    {
+        for(int x = 0; x < bottomBoardSizeX; x++)
+        {
+            for(int y = 0; y < bottomBoardSizeY; y++)
+            {
+                Cell cell = m_bottomCells[x, y];
+                if (cell.IsEmpty)
+                {
+                    return cell;
+                }
+            }
+        }
+        return null;
+    }
+    
+    private bool BottomBoardIsClear()
+    {
+        for (int x = 0; x < bottomBoardSizeX; x++)
+        {
+            for (int y = 0; y < bottomBoardSizeY; y++)
+            {
+                Cell cell = m_bottomCells[x, y];
+                if (!cell.IsEmpty)
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+    
+    private void MoveAllCellsLeft(int startX, int startY)
+    {
+        for(int x = bottomBoardSizeX - 1; x >= startX; x--)
+        {
+            for(int y = bottomBoardSizeY - 2; y >= startY; y--)
+            {
+                Swap(m_bottomCells[x, y], m_bottomCells[x, y + 1]);
+            }
+        }
+    }
+
+    public bool BottomBoardIsFull()
+    {
+        for (int x = 0; x < bottomBoardSizeX; x++)
+        {
+            for (int y = 0; y < bottomBoardSizeY; y++)
+            {
+                Cell cell = m_bottomCells[x, y];
+                if (cell.IsEmpty)
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
 
     public List<Cell> GetVerticalMatches(Cell cell)
     {

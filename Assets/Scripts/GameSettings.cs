@@ -8,6 +8,10 @@ public class GameSettings : ScriptableObject
 
     public int BoardSizeY = 5;
 
+    public int BottomBoardSizeX = 1;
+
+    public int BottomBoardSizeY = 5;
+
     public int MatchesMin = 3;
 
     public int LevelMoves = 16;
