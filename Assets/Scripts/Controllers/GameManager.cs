@@ -93,38 +93,42 @@ public class GameManager : MonoBehaviour
         {
             m_levelCondition = this.gameObject.AddComponent<LevelMoves>();
             m_levelCondition.Setup(m_gameSettings.LevelMoves, m_uiMenu.GetLevelConditionView(), m_boardController);
+            m_levelCondition.ConditionCompleteEvent += GameWin;
         }
         else if (mode == eLevelMode.TIMER)
         {
             m_levelCondition = this.gameObject.AddComponent<LevelTime>();
-            m_levelCondition.Setup(m_gameSettings.LevelMoves, m_uiMenu.GetLevelConditionView(), this);
+            m_levelCondition.Setup(m_gameSettings.LevelTime, m_uiMenu.GetLevelConditionView(), this);
+            m_boardController.EnableTappedBottomCells();
+            m_levelCondition.ConditionCompleteEvent += GameOver; 
         }
         else if (mode == eLevelMode.AUTOPLAY)
         {
             m_levelCondition = this.gameObject.AddComponent<LevelAutoPlay>();
             m_levelCondition.Setup(m_gameSettings.LevelMoves, m_uiMenu.GetLevelConditionView(), m_boardController, true);
             m_boardController.PerformAutoPlay();
+            m_levelCondition.ConditionCompleteEvent += GameWin; 
         }
         else if (mode == eLevelMode.AUTOLOSE)
         {
             m_levelCondition = this.gameObject.AddComponent<LevelAutoLose>();
             m_levelCondition.Setup(m_gameSettings.LevelMoves, m_uiMenu.GetLevelConditionView(), m_boardController, true);
             m_boardController.PerformAutoPlay();
+            m_levelCondition.ConditionCompleteEvent += GameOver; 
         }
 
-        m_levelCondition.ConditionCompleteEvent += GameOver;
-        m_levelCondition.ConditionCompleteEvent += GameWin;
-        
         State = eStateGame.GAME_STARTED;
     }
 
     public void GameOver()
     {
+        State = eStateGame.GAME_OVER;
         StartCoroutine(WaitBoardController(false));
     }
     
     public void GameWin()
     {
+        State = eStateGame.GAME_WIN;
         StartCoroutine(WaitBoardController(true));
     }
 

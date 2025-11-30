@@ -32,6 +32,7 @@ public class LevelTime : LevelCondition
 
         if (m_time <= -1f)
         {
+            m_mngr.GameOver();
             OnConditionComplete();
         }
     }

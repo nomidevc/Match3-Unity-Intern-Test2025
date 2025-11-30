@@ -10,6 +10,9 @@ public class BoardController : MonoBehaviour
     public event Action OnMoveEvent = delegate { };
 
     public bool IsBusy { get; private set; }
+    
+    public bool IsTimerMode { get; private set; }
+    
     public bool IsAutoPlayToWin { get; set; }
     
     public bool IsAutoPlayToLose { get; set; }
@@ -88,26 +91,44 @@ public class BoardController : MonoBehaviour
                 Debug.Log("Hit " + hitCol.name);
                 m_hitCollider = hitCol;
                 
-                    Cell c1 = m_hitCollider.GetComponent<Cell>();
+                Cell c1 = m_hitCollider.GetComponent<Cell>();
+                if (!c1.IsBottomBoardCell)
+                {
                     Cell c2 = m_board.LookBottomsBoardCells(c1);
                     if (c1 != null && c2 != null)
                     {
                         IsBusy = true;
-                        SetSortingLayer(c1, c2);
                         m_board.Swap(c1, c2, () =>
-                        {
+                        { 
                             FindMatchesAndCollapse(c1, c2);
+                        });
+                        c2.OldCellPosition = c1;
+                        m_board.SortBottomBoard();
+                        IsBusy = false;
+                        ResetRayCast();
+                    }
+                }
+                else if (IsTimerMode)
+                {
+                    Debug.Log("Tapped bottom cell " + c1.name);
+                    Cell oldCellPos = c1.OldCellPosition;
+                    if (oldCellPos != null)
+                    {
+                        IsBusy = true;
+                        m_board.Swap(c1, oldCellPos, () =>
+                        {
+                            FindMatchesAndCollapse(c1, oldCellPos);
                         });
                         m_board.SortBottomBoard();
                         IsBusy = false;
                         ResetRayCast();
                     }
+                }
             }
             else
             { 
                 ResetRayCast();
             }
-            
         }
 
         if (Input.GetMouseButtonUp(0))
@@ -206,6 +227,11 @@ public class BoardController : MonoBehaviour
         }
 
         //StartCoroutine(ShiftDownItemsCoroutine());
+    }
+
+    public void EnableTappedBottomCells()
+    {
+        IsTimerMode = true;
     }
 
     public void PerformAutoPlay()
@@ -333,7 +359,11 @@ public class BoardController : MonoBehaviour
     
     private void CheckIfGameOver()
     {
-        if (m_board.BottomBoardIsFull())
+        if (IsTimerMode)
+        {
+            return;
+        }
+        if (m_board.BottomBoardIsFull() && !m_gameOver)
         {
             m_gameOver = true;
             m_gameManager.GameOver();
@@ -342,7 +372,7 @@ public class BoardController : MonoBehaviour
     
     private void CheckIfGameWin()
     {
-        if (m_board.BoardIsClear())
+        if (m_board.BoardIsClear() && !m_gameWin)
         {
             m_gameWin = true;
             m_gameManager.GameWin();

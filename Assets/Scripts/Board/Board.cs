@@ -98,6 +98,7 @@ public class Board
                 cell.Setup(x, y);
 
                 m_bottomCells[x, y] = cell;
+                m_bottomCells[x, y].IsBottomBoardCell = true;
             }
         }
         //set neighbours

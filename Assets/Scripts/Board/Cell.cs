@@ -16,6 +16,10 @@ public class Cell : MonoBehaviour
     public Cell NeighbourBottom { get; set; }
 
     public Cell NeighbourLeft { get; set; }
+    
+    public Cell OldCellPosition { get; set; }
+
+    public bool IsBottomBoardCell { get; set; }
 
 
     public bool IsEmpty => Item == null;
